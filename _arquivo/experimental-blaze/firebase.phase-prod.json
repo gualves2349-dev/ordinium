@@ -1,0 +1,12 @@
+{
+  "functions": [
+    {
+      "source": "functions",
+      "codebase": "ordinium-backend",
+      "runtime": "nodejs22",
+      "ignore": ["node_modules", ".git", "*.log", "src/*.test.mjs", "src/seed-gate.mjs"],
+      "predeploy": ["node security-tests/verify-functions-artifact.mjs"]
+    }
+  ],
+  "firestore": { "rules": "firestore.hybrid.rules" }
+}

@@ -1,0 +1,11 @@
+ORDINIUM 90.68 RC DEV — consolidacao HOM 90.53–90.68
+Base comparada: ordinium(5).zip (DEV 90.48).
+Antes de extrair, execute Backup-Codigo-DEV.bat ou copie a pasta inteira.
+Extraia na raiz DEV existente, substituindo arquivos. Execute Atualizar-DEV.bat.
+O atualizador usa Publicar-DEV.ps1 existente com -Regras, preflight e emulador demo-ordinium. Destino exclusivo ordinium-7e14f.
+Nao inclui .firebaserc, firebase.json, firebase-config.js, sw.js, push-config.js, dados ou credenciais HOM.
+Carga ficticia habilitada apenas no projeto e dominios DEV autorizados; identificadores internos hom65/homTools mantidos por compatibilidade.
+Rotina antiga de exclusao coletiva desativada; regras mais recentes preservadas.
+Inclui onboarding, ativacao comercial, escalas, ordenacao, KDS, identidade por email, jornada, pesquisas, mensalidade 89,90, carga ficticia e menu Carga.
+Funil completo de conversao, fusao de contas e recuperacao de sessao anonima perdida continuam pendentes. Validacao de email e navegador requer homologacao.
+Backup automatico apos extracao nao substitui backup anterior a extracao. Nao inclui banco.

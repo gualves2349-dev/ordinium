@@ -1,0 +1,1 @@
+Patch DEV sobre 90.48. Substitua security-tests/security.test.mjs. Nenhuma regra ou arquivo de producao alterado. Execute Testar-Seguranca-DEV.bat. Esperado 36/36. O teste verifica vencedor, bloqueio e ausencia de registros dos perdedores. Emulador nao executado nesta entrega. Limite de 1000 expressoes continua pendente.

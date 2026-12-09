@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('./public/ui-order58.js',import.meta.url),'utf8');
+const {byName58,byCategory58,orderedCatalog58,closeEditor58}=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
+const items=[{id:'z',name:'Zebra'},{id:'b',name:'Barba 10'},{id:'a',name:'Água'},{id:'c',name:'barba 2'}];
+assert.deepEqual([...items].sort(byName58).map(x=>x.id),['a','c','b','z']);
+assert.deepEqual(['Sem categoria','Cortes','Barba'].sort(byCategory58),['Barba','Cortes','Sem categoria']);
+const cat={professionals:items,services:[{name:'Z',category:'A'},{name:'A',category:'B'},{name:'B',category:'A'}]};
+const sorted=orderedCatalog58(cat);assert.deepEqual(sorted.services.map(x=>x.name),['B','Z','A']);assert.equal(cat.professionals[0].id,'z');assert.equal(sorted.professionals[0].id,'a');
+const editor={open:true};closeEditor58({closest:()=>editor});assert.equal(editor.open,false);closeEditor58(null);
+const app=readFileSync(new URL('./public/app.js',import.meta.url),'utf8');assert.match(app,/if\(!verified.exists\(\)\)throw Error[\s\S]{0,400}closeEditor58\(\$\('scheduleForm'\)\)/);assert.match(app,/await setDoc\(r,readWeek\(week,off.value\)\);closeEditor58\(form\)/);
+console.log('Interface 90.58: verificações locais OK');

@@ -1,0 +1,22 @@
+{
+  "name": "ordinium-phase-c-functions",
+  "version": "90.74.0-rc.0",
+  "private": true,
+  "description": "Experimental Firebase backend for the Ordinium 90.74 RC",
+  "main": "src/index.mjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test:domain": "node --test ../experiments/booking-service-poc/booking-service.test.mjs",
+    "verify:artifact": "node ../security-tests/verify-functions-artifact.mjs",
+    "test:security-policy": "node --test src/app-check-policy.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "firebase-admin": "14.5.1",
+    "firebase-functions": "7.4.0"
+  }
+}

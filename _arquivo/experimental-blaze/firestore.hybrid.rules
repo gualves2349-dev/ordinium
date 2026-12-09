@@ -1,0 +1,476 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  function authenticated(){return request.auth != null;}
+  function signed(){return authenticated() && (request.auth.token.firebase.sign_in_provider in ['anonymous','phone'] || request.auth.token.email_verified == true);}
+  function platformAdmin(){return signed() && request.auth.token.email_verified == true && exists(/databases/$(database)/documents/platformAdmins/$(request.auth.uid));}
+  function trialDays56() {
+   let p = /databases/$(database)/documents/commercialSettings/public;
+   let d = get(p).data;
+   return exists(p) && 'trialDays' in d ? d.trialDays : 7;
+  }
+  function unitAccess(org) {
+   let path = /databases/$(database)/documents/platformSubscriptions/$(org);
+   let sub = get(path).data;
+   let establishment = get(/databases/$(database)/documents/establishments/$(org)).data;
+   return exists(path) ? (sub.status in ['active','trial'] && 'expiresAt' in sub && request.time < sub.expiresAt) : (!establishment.get('approvalRequired68',false) && request.time < establishment.createdAt + duration.value(trialDays56(),'d'));
+  }
+  // DEV: one latest diagnostic per verified account; no free text or business data.
+  match /devHealth/{uid} {
+   function validHealth() {
+    let d = request.resource.data;
+    return authenticated() && request.auth.uid == uid && request.auth.token.email_verified == true
+      && d.keys().hasAll(['at','release','role','kind']) && d.keys().hasOnly(['at','release','role','kind'])
+      && d.at == request.time && d.release in ['90.43','90.48','90.53','90.54','90.55','90.56','90.57','90.68','90.69']
+      && d.role in ['superadmin','manager','barber','customer']
+      && d.kind in ['error','rejection','offline','csp','operation'];
+   }
+   allow get: if platformAdmin();
+   allow list: if platformAdmin() && request.query.limit <= 100;
+   allow create: if validHealth();
+   allow update: if validHealth() && request.time >= resource.data.at + duration.value(300,'s');
+   allow delete: if platformAdmin();
+  }
+  match /legalAcceptances/{uid}/versions/{version} {
+   allow get: if signed() && request.auth.uid == uid;
+   allow create: if signed() && request.auth.uid == uid && version == '57.0' && request.resource.data.keys().hasOnly(['version','acceptedAt']) && request.resource.data.version == version && request.resource.data.acceptedAt == request.time;
+  }
+  match /pushTemplates/{id} {
+   allow read, delete: if platformAdmin();
+   allow create, update: if platformAdmin() && (id == 'global' || id.matches('org_.+')) && request.resource.data.keys().hasOnly(['title','body']) && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 100 && request.resource.data.body is string && request.resource.data.body.size() > 0 && request.resource.data.body.size() <= 300;
+  }
+  match /pushMonitor/{id} { allow read: if platformAdmin(); }
+  match /customerAccounts/{uid} { allow get: if signed() && request.auth.uid == uid; allow create: if authenticated() && request.auth.token.firebase.sign_in_provider in ['password','google.com'] && !exists(/databases/$(database)/documents/platformAdmins/$(request.auth.uid)) && request.auth.uid == uid && request.resource.data.keys().hasOnly(['role']) && request.resource.data.role == 'customer'; }
+  match /customerAccounts/{uid}/pushDevices/{device} {
+   allow get, list, delete: if signed() && request.auth.uid == uid;
+   allow create, update: if signed() && request.auth.uid == uid && exists(/databases/$(database)/documents/customerAccounts/$(uid)) && device.matches('[a-f0-9]{64}') && request.resource.data.keys().hasOnly(['token','org','updatedAt']) && request.resource.data.token is string && request.resource.data.token.size() > 20 && request.resource.data.token.size() <= 4096 && request.resource.data.org is string && unitAccess(request.resource.data.org) && request.resource.data.updatedAt == request.time;
+  }
+  match /managerAccounts/{uid} { allow get: if (authenticated() && request.auth.uid == uid) || platformAdmin(); allow create: if platformAdmin() || (authenticated() && request.auth.token.firebase.sign_in_provider in ['password','google.com'] && !exists(/databases/$(database)/documents/platformAdmins/$(request.auth.uid)) && request.auth.uid == uid && request.resource.data.keys().hasOnly(['role','selfRegistered']) && request.resource.data.role == 'manager' && request.resource.data.selfRegistered == true); allow update, delete: if platformAdmin(); }
+  match /platformAdmins/{uid} { allow get: if signed() && request.auth.uid == uid; }
+  match /platformSubscriptions/{org} {
+   allow read: if platformAdmin();
+   allow get: if signed() && get(/databases/$(database)/documents/establishments/$(org)).data.ownerUid == request.auth.uid;
+   allow create, update: if platformAdmin() && existsAfter(/databases/$(database)/documents/establishments/$(org)) && request.resource.data.keys().hasOnly(['status','until','monthlyCents','updatedAt','expiresAt']) && request.resource.data.status in ['trial','active','blocked','inactive'] && request.resource.data.until is string && request.resource.data.until.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}') && request.resource.data.monthlyCents is int && request.resource.data.monthlyCents >= 0 && request.resource.data.monthlyCents <= 10000000 && request.resource.data.expiresAt is timestamp && request.resource.data.updatedAt == request.time;
+  }
+  match /commercialSettings/{id} {
+   allow read: if id == 'public';
+   allow write: if platformAdmin() && id == 'public' && request.resource.data.keys().hasOnly(['pix','whatsapp','monthly','annual','trialDays']) && request.resource.data.pix is string && request.resource.data.pix.size() <= 200 && request.resource.data.whatsapp is string && request.resource.data.whatsapp.matches('[0-9]{10,15}') && request.resource.data.monthly is int && request.resource.data.monthly > 0 && request.resource.data.annual is int && request.resource.data.annual > 0 && (!('trialDays' in request.resource.data) || (request.resource.data.trialDays is int && request.resource.data.trialDays >= 0 && request.resource.data.trialDays <= 90));
+  }
+  match /licensePayments/{id} {
+   allow read: if platformAdmin();
+   allow create: if platformAdmin() && request.resource.data.keys().hasOnly(['org','plan','amount','reference','createdAt','adminUid']) && request.resource.data.org is string && request.resource.data.plan in ['monthly','annual','courtesy'] && request.resource.data.amount is int && request.resource.data.amount >= 0 && request.resource.data.reference is string && request.resource.data.reference.size() <= 250 && request.resource.data.createdAt == request.time && request.resource.data.adminUid == request.auth.uid;
+  }
+  match /publicCatalogs/{org} {
+   // 90.38: public links permit direct lookup, not collection enumeration.
+   allow get: if unitAccess(org);
+   allow create, update: if unitAccess(org) && signed() && request.auth.token.email_verified == true && get(/databases/$(database)/documents/establishments/$(org)).data.ownerUid == request.auth.uid && request.resource.data.keys().hasOnly(['name','brand','reward','policy','professionals','services']) && request.resource.data.name is string && request.resource.data.name.size() <= 100 && request.resource.data.brand is map && request.resource.data.brand.keys().hasOnly(['logo','address','phone','review','accent']) && request.resource.data.policy is string && request.resource.data.policy.size() <= 1000 && request.resource.data.professionals is list && request.resource.data.services is list && (request.resource.data.reward == null || (request.resource.data.reward is map && request.resource.data.reward.keys().hasOnly(['name','goal','active'])));
+  }
+  match /staffAccess/{uid}/profiles/{key} {
+   allow read: if signed() && request.auth.uid == uid;
+   allow create, update: if signed() && unitAccess(request.resource.data.org) && request.resource.data.keys().hasOnly(['org','professional']) && key == request.resource.data.org + '_' + request.resource.data.professional && get(/databases/$(database)/documents/establishments/$(request.resource.data.org)).data.ownerUid == request.auth.uid && getAfter(/databases/$(database)/documents/establishments/$(request.resource.data.org)/professionals/$(request.resource.data.professional)).data.uid == uid;
+   allow delete: if signed() && get(/databases/$(database)/documents/establishments/$(resource.data.org)).data.ownerUid == request.auth.uid;
+  }
+  match /establishments/{org} {
+   allow read: if platformAdmin() || (signed() && resource.data.ownerUid == request.auth.uid);
+   allow create: if ((signed() && !platformAdmin() && org == request.auth.uid && request.resource.data.get('approvalRequired68',false) == true && request.resource.data.ownerUid == request.auth.uid && exists(/databases/$(database)/documents/managerAccounts/$(request.auth.uid))) || (platformAdmin() && existsAfter(/databases/$(database)/documents/platformSubscriptions/$(org)) && getAfter(/databases/$(database)/documents/platformSubscriptions/$(org)).data.status == 'inactive')) && request.resource.data.keys().hasOnly(['name','segment','ownerUid','createdAt','approvalRequired68']) && (!('approvalRequired68' in request.resource.data) || request.resource.data.approvalRequired68 == true) && request.resource.data.ownerUid is string && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100 && request.resource.data.segment is string && request.resource.data.segment.size() <= 100 && request.resource.data.createdAt == request.time;
+   function owner(){return unitAccess(org) && signed() && request.auth.token.email_verified == true && get(/databases/$(database)/documents/establishments/$(org)).data.ownerUid == request.auth.uid;}
+   allow update: if owner() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','segment','brand']) && (!('brand' in request.resource.data) || validBrand(request.resource.data.brand)) && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100 && request.resource.data.segment is string;
+   match /homTools/{tool} {
+    allow get: if owner() && tool == 'seed';
+    allow create, update: if owner() && tool == 'seed' && request.resource.data.keys().hasOnly(['completedAt']) && request.resource.data.completedAt == request.time;
+   }
+   function validBrand(b){return b is map && b.keys().hasOnly(['logo','address','phone','review','accent']) && (!('accent' in b) || (b.accent is string && (b.accent == '' || b.accent.matches('#[0-9A-Fa-f]{6}')))) && b.logo is string && b.logo.size() <= 60000 && (b.logo == '' || (b.logo.size() <= 500 && b.logo.matches('https://.*')) || b.logo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')) && b.review is string && b.review.size() <= 500 && (b.review == '' || b.review.matches('https://.*')) && b.address is string && b.address.size() <= 250 && b.phone is string && b.phone.size() <= 20;}
+   function categoryExists(id){return exists(/databases/$(database)/documents/establishments/$(org)/categories/$(id));}
+   function serviceValid(d){return d.keys().hasOnly(['name','priceCents','duration','active','createdAt','categoryId','comboParts']) && (!('comboParts' in d) || (d.comboParts is list && d.comboParts.size() <= 3 && d.comboParts.size() != 1 && (d.comboParts.size() == 0 || (d.comboParts[0] is string && d.comboParts[1] is string && d.comboParts[0] != d.comboParts[1] && (d.comboParts.size() == 2 || (d.comboParts[2] is string && d.comboParts[2] != d.comboParts[0] && d.comboParts[2] != d.comboParts[1])))))) && (!('categoryId' in d) || (d.categoryId is string && (d.categoryId == '' || categoryExists(d.categoryId)))) && d.name is string && d.name.size() > 0 && d.name.size() <= 100 && d.priceCents is int && d.priceCents >= 0 && d.priceCents <= 10000000 && d.duration is int && d.duration >= 5 && d.duration <= 720 && d.duration % 5 == 0 && d.active is bool && d.createdAt is timestamp;}
+   function proValid(d){return d.keys().hasOnly(['name','specialty','email','photo','active','serviceIds','createdAt','uid','archived']) && (!('archived' in d) || (d.archived is bool && (!d.archived || (d.active == false && d.uid == '')))) && d.name is string && d.name.size() > 0 && d.name.size() <= 100 && d.specialty is string && d.specialty.size() > 0 && d.specialty.size() <= 100 && d.email is string && d.email.size() <= 254 && d.photo is string && d.photo.size() <= 120000 && (d.photo == '' || d.photo.matches('https://.*') || d.photo.matches('data:image/jpeg;base64,[A-Za-z0-9+/=]+')) && (!('uid' in d) || (d.uid is string && d.uid.size() <= 128)) && d.active is bool && d.serviceIds is list && d.serviceIds.size() <= 200 && d.createdAt is timestamp;}
+   match /professionalGoals/{id} {
+    allow get: if owner() || assignedProfessional(id);
+    allow list: if owner();
+    allow create, update: if owner() && exists(/databases/$(database)/documents/establishments/$(org)/professionals/$(id)) && request.resource.data.keys().hasOnly(['monthly']) && request.resource.data.monthly is int && request.resource.data.monthly >= 0 && request.resource.data.monthly <= 10000;
+   }
+   match /loyaltySettings/{id} {
+    allow read: if owner();
+    allow create, update: if owner() && id == 'campaign' && request.resource.data.keys().hasOnly(['name','goal','active']) && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100 && request.resource.data.goal is int && request.resource.data.goal >= 1 && request.resource.data.goal <= 100 && request.resource.data.active is bool;
+   }
+   match /rewardBalances/{uid} { allow delete: if owner();
+    allow read: if owner() || (unitAccess(org) && signed() && request.auth.uid == uid);
+    allow create, update: if owner() && request.resource.data.keys().hasOnly(['used','lastReward','updatedAt']) && request.resource.data.used is int && request.resource.data.used > 0 && request.resource.data.lastReward is string && request.resource.data.lastReward.size() <= 100 && request.resource.data.updatedAt == request.time && (!exists(/databases/$(database)/documents/establishments/$(org)/rewardBalances/$(uid)) || request.resource.data.used > resource.data.used);
+   }
+   match /rewardItems/{id} {
+    allow read, delete: if owner();
+    function validReward(d) {
+     return d.keys().hasOnly(['name','type','categoryId','description','eligible','priceCents','discountMode','discountValue','draft']) && d.type in ['product','coupon'] && d.name is string && d.name.size() > 0 && d.name.size() <= 180 && d.categoryId is string && (d.categoryId == '' || categoryExists(d.categoryId)) && d.description is string && d.description.size() <= 500 && d.eligible is bool && (!('draft' in d) || (d.draft is bool && (!d.draft || !d.eligible))) && ((d.type == 'product' && d.priceCents is int && d.priceCents >= 0 && d.priceCents <= 10000000) || (d.type == 'coupon' && d.discountMode in ['percent','fixed'] && d.discountValue is number && d.discountValue > 0 && d.discountValue <= (d.discountMode == 'percent' ? 100 : 100000)));
+    }
+    allow create: if owner() && validReward(request.resource.data);
+    allow update: if owner() && request.resource.data.type == resource.data.type && validReward(request.resource.data);
+   }
+   match /trailSettings/{id} {
+    allow read: if owner() || (unitAccess(org) && signed() && (exists(/databases/$(database)/documents/customerAccounts/$(request.auth.uid)) || (request.auth.token.firebase.sign_in_provider in ['anonymous','phone'])));
+    allow create, update: if owner() && id == 'main' && request.resource.data.keys().hasOnly(['length']) && request.resource.data.length is int && request.resource.data.length >= 1 && request.resource.data.length <= 10000;
+   }
+   match /milestones/{id} {
+    allow delete: if owner();
+    allow read: if unitAccess(org) && signed(); // published reward names, no customer data
+    allow create, update: if owner() && request.resource.data.keys().hasOnly(['goal','type','name','itemId']) && request.resource.data.goal is int && request.resource.data.goal >= 1 && request.resource.data.goal <= 10000 && id == string(request.resource.data.goal) && request.resource.data.type in ['product','coupon','service'] && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 180 && request.resource.data.itemId is string;
+   }
+   // 90.14 Spark: verified cumulative points and customer-scoped staff access.
+   function loyaltyBooking9014(bookingId) { return /databases/$(database)/documents/establishments/$(org)/bookingRequests/$(bookingId); }
+   function loyaltyPointsPath9014(uid) { return /databases/$(database)/documents/establishments/$(org)/loyaltyPoints9014/$(uid); }
+   function loyaltyStaffPath9014(uid) { return /databases/$(database)/documents/establishments/$(org)/loyaltyStaffAccess/$(request.auth.uid)/clients/$(uid); }
+   function staffForClient9014(uid) {
+    let p = loyaltyStaffPath9014(uid);
+    return signed() && exists(p) && assignedProfessional(get(p).data.professional);
+   }
+   function pointCount9014(uid) {
+    let p = loyaltyPointsPath9014(uid);
+    return exists(p) ? get(p).data.count : 0;
+   }
+   match /loyaltyStaffAccess/{staffUid}/clients/{clientUid} {
+    allow get: if owner() || (unitAccess(org) && signed() && request.auth.uid == staffUid);
+    function validStaffAccess9014(d) {
+     let b = get(loyaltyBooking9014(d.bookingId)).data;
+     return d.keys().hasOnly(['professional','bookingId']) && d.professional is string && d.bookingId is string && b.uid == clientUid && b.professional == d.professional && b.status in ['pending','confirmed','completed'] && assignedProfessional(d.professional);
+    }
+    allow create, update: if signed() && request.auth.uid == staffUid && validStaffAccess9014(request.resource.data);
+   }
+   match /loyaltyPoints9014/{uid} {
+    allow get: if owner() || (unitAccess(org) && signed() && (request.auth.uid == uid || staffForClient9014(uid)));
+    allow list: if owner();
+    function pointsShape9014(d) {
+     return d.keys().hasAll(['count','initialized','lastBooking','updatedAt']) && d.keys().hasOnly(['count','initialized','lastBooking','updatedAt']) && d.count is int && d.count >= 0 && d.count <= 1000000 && d.initialized is bool && d.lastBooking is string && d.updatedAt == request.time;
+    }
+    function pointsIncrement9014(d,previous,initialized) {
+     let p = loyaltyBooking9014(d.lastBooking);
+     let before = get(p).data;
+     let after = getAfter(p).data;
+     return signed() && d.lastBooking.size() > 0 && d.count == previous + 1 && d.initialized == initialized && before.uid == uid && before.status == 'confirmed' && after.uid == uid && after.status == 'completed' && (owner() || assignedProfessional(before.professional));
+    }
+    // A one-time historical import is trusted only to the establishment owner.
+    allow create: if pointsShape9014(request.resource.data) && ((owner() && request.resource.data.initialized == true && request.resource.data.lastBooking == '') || pointsIncrement9014(request.resource.data,0,false));
+    allow update: if pointsShape9014(request.resource.data) && ((owner() && resource.data.initialized == false && request.resource.data.initialized == true && request.resource.data.lastBooking == '' && request.resource.data.count >= resource.data.count) || pointsIncrement9014(request.resource.data,resource.data.count,resource.data.initialized));
+   }
+   // A minimal, opaque cancellation marker lets the next assigned professional see that a reservation was released.
+   match /loyaltyClosed9014/{bookingId} {
+    allow get: if unitAccess(org) && signed();
+    function validClosed9014() {
+     let p = loyaltyBooking9014(bookingId);
+     let b = getAfter(p).data;
+     return b.status in ['cancelled','no_show'] && (b.uid == request.auth.uid || owner() || assignedProfessional(b.professional));
+    }
+    allow create, update: if signed() && unitAccess(org) && request.resource.data.keys().hasOnly(['closed']) && request.resource.data.closed == true && ((!existsAfter(loyaltyBooking9014(bookingId)) && owner()) || validClosed9014());
+   }
+   match /milestoneRedemptions/{id} {
+    // Canonical key permits transaction reads even before the first redemption exists.
+    allow get: if owner() || (unitAccess(org) && signed() && (id.matches(request.auth.uid + '_[0-9]+') || staffForClient9014(id.split('_[0-9]+$')[0])));
+    allow list: if owner() || (unitAccess(org) && signed() && resource.data.uid == request.auth.uid);
+    function rewardBase9014(d,b) {
+     let goalId = string(d.goal);
+     let m = get(/databases/$(database)/documents/establishments/$(org)/milestones/$(goalId)).data;
+     return d.uid is string && d.goal is int && d.goal >= 1 && d.goal <= 10000 && id == d.uid + '_' + goalId && d.bookingId is string && d.name is string && d.name == m.name && m.goal == d.goal && d.uid == b.uid && d.professional == b.professional && d.date == b.date && d.time == b.time && pointCount9014(d.uid) >= d.goal + (b.status == 'completed' ? 1 : 0);
+    }
+    function today9014(date) {
+     let local = request.time - duration.value(3,'h');
+     let month = local.month();
+     let day = local.day();
+     return date == string(local.year()) + '-' + (month < 10 ? '0' : '') + string(month) + '-' + (day < 10 ? '0' : '') + string(day);
+    }
+    function reserve9014(d) {
+     let b = get(loyaltyBooking9014(d.bookingId)).data;
+     return d.keys().hasOnly(['uid','goal','name','bookingId','date','time','professional','origin','requestedAt','state']) && d.state == 'reserved' && d.origin == 'online' && d.requestedAt == request.time && d.uid == request.auth.uid && b.status in ['pending','confirmed'] && rewardBase9014(d,b);
+    }
+    function delivery9014(d,wasReserved) {
+     let b = get(loyaltyBooking9014(d.bookingId)).data;
+     return d.keys().hasOnly(['uid','goal','name','bookingId','date','time','professional','origin','requestedAt','state','redeemedAt','redeemedBy']) && d.state == 'delivered' && d.redeemedAt == request.time && d.redeemedBy == request.auth.uid && b.status in ['confirmed','completed'] && (wasReserved || today9014(b.date)) && (owner() || assignedProfessional(b.professional)) && rewardBase9014(d,b) && (wasReserved ? (d.origin == resource.data.origin && d.requestedAt == resource.data.requestedAt && d.name == resource.data.name) : (d.origin == 'presencial' && d.requestedAt == request.time));
+    }
+    function priorClosed9014() {
+     let p = loyaltyBooking9014(resource.data.bookingId);
+     return !exists(p) || get(p).data.status in ['cancelled','no_show'];
+    }
+    function reusable9014() {
+     return 'state' in resource.data && (resource.data.state == 'released' || (resource.data.state == 'reserved' && priorClosed9014()));
+    }
+    function release9014(d) {
+     let b = get(loyaltyBooking9014(resource.data.bookingId)).data;
+     return resource.data.state == 'reserved' && d.state == 'released' && d.diff(resource.data).affectedKeys().hasOnly(['state','releasedAt','releasedBy']) && d.releasedAt == request.time && d.releasedBy == request.auth.uid && (owner() || assignedProfessional(b.professional));
+    }
+    allow create: if signed() && unitAccess(org) && (reserve9014(request.resource.data) || delivery9014(request.resource.data,false));
+    allow update: if signed() && unitAccess(org) && 'state' in resource.data && resource.data.state != 'delivered' && request.resource.data.uid == resource.data.uid && request.resource.data.goal == resource.data.goal && ((request.resource.data.state == 'released' && release9014(request.resource.data)) || (request.resource.data.state == 'delivered' && resource.data.state == 'reserved' && request.resource.data.bookingId == resource.data.bookingId && delivery9014(request.resource.data,true)) || (reusable9014() && (reserve9014(request.resource.data) || delivery9014(request.resource.data,false))));
+   }
+   match /relationships/{id} {
+    allow read, delete: if owner();
+    allow create, update: if owner() && request.resource.data.keys().hasOnly(['birth','consent','note']) && request.resource.data.birth is string && (request.resource.data.birth == '' || request.resource.data.birth.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')) && request.resource.data.consent is bool && request.resource.data.note is string && request.resource.data.note.size() <= 300;
+   }
+   match /coupons/{id} { allow read, write: if false; }
+   match /customers/{id} {
+    allow read: if owner();
+    allow create, update: if owner() && request.resource.data.keys().hasOnly(['name','email','phone']) && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 100 && request.resource.data.email is string && request.resource.data.email.size() <= 254 && request.resource.data.phone is string && request.resource.data.phone.size() <= 20;
+   }
+   match /categories/{id} {
+    allow read, delete: if owner();
+    allow create, update: if owner() && request.resource.data.keys().hasOnly(['name']) && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80;
+   }
+   match /auditEvents/{event} {
+    allow read: if owner();
+    allow create: if signed() && unitAccess(org) && request.resource.data.keys().hasOnly(['bookingId','from','to','actor','createdAt']) && request.resource.data.actor == request.auth.uid && request.resource.data.createdAt == request.time && validAudit(request.resource.data);
+    function validAudit(d) {
+     let auditBookingId = d.bookingId;
+     let path = /databases/$(database)/documents/establishments/$(org)/bookingRequests/$(auditBookingId);
+     let before = get(path).data;
+     let after = getAfter(path).data;
+     return (owner() || assignedProfessional(before.professional) || (before.uid == request.auth.uid && before.status in ['pending','confirmed'] && after.status == 'cancelled')) && before.status == d.from && after.status == d.to && d.from != d.to && event == d.bookingId + '_' + d.to;
+    }
+   }
+   match /bookingLocks/{id} {
+    // 90.34: fixed-index comparisons, no per-slot function calls.
+    function noOverlap(oldSlots, slot) {
+     let n = oldSlots.size();
+     let start = slot.start;
+     let end = slot.end;
+     return n < 48
+      && (n <= 0 || end <= oldSlots[0].start || start >= oldSlots[0].end)
+      && (n <= 1 || end <= oldSlots[1].start || start >= oldSlots[1].end)
+      && (n <= 2 || end <= oldSlots[2].start || start >= oldSlots[2].end)
+      && (n <= 3 || end <= oldSlots[3].start || start >= oldSlots[3].end)
+      && (n <= 4 || end <= oldSlots[4].start || start >= oldSlots[4].end)
+      && (n <= 5 || end <= oldSlots[5].start || start >= oldSlots[5].end)
+      && (n <= 6 || end <= oldSlots[6].start || start >= oldSlots[6].end)
+      && (n <= 7 || end <= oldSlots[7].start || start >= oldSlots[7].end)
+      && (n <= 8 || end <= oldSlots[8].start || start >= oldSlots[8].end)
+      && (n <= 9 || end <= oldSlots[9].start || start >= oldSlots[9].end)
+      && (n <= 10 || end <= oldSlots[10].start || start >= oldSlots[10].end)
+      && (n <= 11 || end <= oldSlots[11].start || start >= oldSlots[11].end)
+      && (n <= 12 || end <= oldSlots[12].start || start >= oldSlots[12].end)
+      && (n <= 13 || end <= oldSlots[13].start || start >= oldSlots[13].end)
+      && (n <= 14 || end <= oldSlots[14].start || start >= oldSlots[14].end)
+      && (n <= 15 || end <= oldSlots[15].start || start >= oldSlots[15].end)
+      && (n <= 16 || end <= oldSlots[16].start || start >= oldSlots[16].end)
+      && (n <= 17 || end <= oldSlots[17].start || start >= oldSlots[17].end)
+      && (n <= 18 || end <= oldSlots[18].start || start >= oldSlots[18].end)
+      && (n <= 19 || end <= oldSlots[19].start || start >= oldSlots[19].end)
+      && (n <= 20 || end <= oldSlots[20].start || start >= oldSlots[20].end)
+      && (n <= 21 || end <= oldSlots[21].start || start >= oldSlots[21].end)
+      && (n <= 22 || end <= oldSlots[22].start || start >= oldSlots[22].end)
+      && (n <= 23 || end <= oldSlots[23].start || start >= oldSlots[23].end)
+      && (n <= 24 || end <= oldSlots[24].start || start >= oldSlots[24].end)
+      && (n <= 25 || end <= oldSlots[25].start || start >= oldSlots[25].end)
+      && (n <= 26 || end <= oldSlots[26].start || start >= oldSlots[26].end)
+      && (n <= 27 || end <= oldSlots[27].start || start >= oldSlots[27].end)
+      && (n <= 28 || end <= oldSlots[28].start || start >= oldSlots[28].end)
+      && (n <= 29 || end <= oldSlots[29].start || start >= oldSlots[29].end)
+      && (n <= 30 || end <= oldSlots[30].start || start >= oldSlots[30].end)
+      && (n <= 31 || end <= oldSlots[31].start || start >= oldSlots[31].end)
+      && (n <= 32 || end <= oldSlots[32].start || start >= oldSlots[32].end)
+      && (n <= 33 || end <= oldSlots[33].start || start >= oldSlots[33].end)
+      && (n <= 34 || end <= oldSlots[34].start || start >= oldSlots[34].end)
+      && (n <= 35 || end <= oldSlots[35].start || start >= oldSlots[35].end)
+      && (n <= 36 || end <= oldSlots[36].start || start >= oldSlots[36].end)
+      && (n <= 37 || end <= oldSlots[37].start || start >= oldSlots[37].end)
+      && (n <= 38 || end <= oldSlots[38].start || start >= oldSlots[38].end)
+      && (n <= 39 || end <= oldSlots[39].start || start >= oldSlots[39].end)
+      && (n <= 40 || end <= oldSlots[40].start || start >= oldSlots[40].end)
+      && (n <= 41 || end <= oldSlots[41].start || start >= oldSlots[41].end)
+      && (n <= 42 || end <= oldSlots[42].start || start >= oldSlots[42].end)
+      && (n <= 43 || end <= oldSlots[43].start || start >= oldSlots[43].end)
+      && (n <= 44 || end <= oldSlots[44].start || start >= oldSlots[44].end)
+      && (n <= 45 || end <= oldSlots[45].start || start >= oldSlots[45].end)
+      && (n <= 46 || end <= oldSlots[46].start || start >= oldSlots[46].end)
+      && (n <= 47 || end <= oldSlots[47].start || start >= oldSlots[47].end);
+    }
+    // 90.35: ordered intervals; only the two neighbours need comparison.
+    function orderedInsert(oldSlots, d, slot) {
+     let i = d.insertIndex;
+     let n = oldSlots.size();
+     return i is int && i >= 0 && i <= n && n < 48
+       && (n == 0 ? d.slots == [slot] :
+           i == 0 ? (d.slots == [slot].concat(oldSlots) && slot.end <= oldSlots[0].start) :
+           i == n ? (d.slots == oldSlots.concat([slot]) && oldSlots[n-1].end <= slot.start) :
+           (d.slots == oldSlots[0:i].concat([slot]).concat(oldSlots[i:n])
+            && oldSlots[i-1].end <= slot.start && slot.end <= oldSlots[i].start));
+    }
+    function afterBookingExists(d, i) {
+     return d.slots is list && i is int && i >= 0 && i < d.slots.size() && d.slots[i] is map && d.slots[i].id is string && existsAfter(/databases/$(database)/documents/establishments/$(org)/bookingRequests/$(d.slots[i].id));
+    }
+    function customerAppend(oldSlots) {
+     let d = request.resource.data;
+     let ordered = d.get('orderedVersion',0) == 1;
+     let slot = d.slots[ordered ? d.insertIndex : d.slots.size()-1];
+     let slotBookingId = slot.id;
+     let path = /databases/$(database)/documents/establishments/$(org)/bookingRequests/$(slotBookingId);
+     return signed() && unitAccess(org) && d.keys().hasOnly(['professional','date','slots','orderedVersion','insertIndex']) && d.slots is list && d.slots.size() == oldSlots.size()+1 && slot.keys().hasOnly(['id','start','end']) && slot.start is int && slot.end is int && slot.start >= 0 && slot.end <= 1440 && slot.end > slot.start && !exists(path) && existsAfter(path) && getAfter(path).data.uid == request.auth.uid && getAfter(path).data.time is string && getAfter(path).data.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]') && getAfter(path).data.duration is int && slot.start == int(getAfter(path).data.time.split(':')[0])*60 + int(getAfter(path).data.time.split(':')[1]) && slot.end == slot.start + getAfter(path).data.duration && getAfter(path).data.status == 'pending' && getAfter(path).data.professional == d.professional && getAfter(path).data.date == d.date && id == d.professional+'_'+d.date && (ordered ? orderedInsert(oldSlots,d,slot) : (d.keys().hasOnly(['professional','date','slots']) && d.slots == oldSlots.concat([slot]) && noOverlap(oldSlots,slot)));
+    }
+    function customerRelease() {
+     let d = request.resource.data;
+     let releasedBookingId = d.releasedBooking;
+     let path = /databases/$(database)/documents/establishments/$(org)/bookingRequests/$(releasedBookingId);
+     let old = get(path).data;
+     let after = getAfter(path).data;
+     let slot = resource.data.slots[d.releasedIndex];
+     return signed() && unitAccess(org) && d.keys().hasOnly(['professional','date','slots','releasedBooking','releasedIndex','orderedVersion']) && d.get('orderedVersion',0) == resource.data.get('orderedVersion',0) && d.releasedIndex is int && d.releasedIndex >= 0 && d.releasedIndex < resource.data.slots.size() && (old.uid == request.auth.uid || owner() || assignedProfessional(old.professional)) && old.status in ['pending','confirmed'] && after.status in ['cancelled','no_show'] && old.professional == d.professional && old.date == d.date && d.professional == resource.data.professional && d.date == resource.data.date && id == d.professional+'_'+d.date && slot.id == d.releasedBooking && d.slots == resource.data.slots.removeAll([slot]);
+    }
+    // Fase C: bookingLocks are readable by the booking flow/KDS but written only by Admin SDK transactions.
+    allow create, update, delete: if false;
+ allow get: if (unitAccess(org) && exists(/databases/$(database)/documents/publicCatalogs/$(org))) || owner(); allow list: if owner(); }
+   match /services/{id}{
+    allow read, delete: if owner();
+    allow create: if owner() && serviceValid(request.resource.data) && request.resource.data.createdAt == request.time;
+    allow update: if owner() && serviceValid(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
+   }
+   match /professionals/{id}{
+    allow read: if owner() || (unitAccess(org) && signed() && resource.data.active == true && resource.data.uid == request.auth.uid);
+    allow create: if owner() && proValid(request.resource.data) && request.resource.data.createdAt == request.time;
+    allow update: if owner() && proValid(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt;
+   }
+   // 90.56: fixed-width clocks; validate once and compare HHMM integers.
+   // Fixed-width HH:mm permits chronological comparison without parsing integers.
+   function day57(d){
+    let start = d.start;
+    let end = d.end;
+    let bs = d.breakStart;
+    let be = d.breakEnd;
+    let clock = '^(([01][0-9]|2[0-3]):[0-5][0-9])?$';
+    return d.keys().hasOnly(['active','start','end','breakStart','breakEnd'])
+      && d.keys().hasAll(['active','start','end','breakStart','breakEnd'])
+      && d.active is bool && start is string && start.matches(clock) && end.matches(clock)
+      && bs.matches(clock) && be.matches(clock)
+      && (!d.active || (start != '' && end != '' && start < end
+        && ((bs == '' && be == '') || (bs != '' && be != '' && start <= bs && bs < be && be <= end))));
+   }
+   match /availability/{id} {
+    function assigned(){return unitAccess(org) && signed() && request.auth.token.email_verified == true && get(/databases/$(database)/documents/establishments/$(org)/professionals/$(id)).data.uid == request.auth.uid && get(/databases/$(database)/documents/establishments/$(org)/professionals/$(id)).data.active == true;}
+    function scheduleWriter57(){
+     return request.auth != null && request.auth.token.email_verified == true && unitAccess(org)
+       && (get(/databases/$(database)/documents/establishments/$(org)).data.ownerUid == request.auth.uid
+         || (get(/databases/$(database)/documents/establishments/$(org)/professionals/$(id)).data.uid == request.auth.uid
+         && get(/databases/$(database)/documents/establishments/$(org)/professionals/$(id)).data.active == true));
+    }
+    function scheduleValid57(d){
+     let w = d.week;
+     return d.keys().hasOnly(['week','daysOff']) && w is list && w.size() == 7
+       && d.daysOff is list && d.daysOff.size() <= 366
+       && day57(w[0]) && day57(w[1]) && day57(w[2]) && day57(w[3]) && day57(w[4]) && day57(w[5]) && day57(w[6]);
+    }
+    allow get: if (unitAccess(org) && exists(/databases/$(database)/documents/publicCatalogs/$(org))) || owner() || assigned();
+    allow list: if owner();
+    allow create, update: if scheduleWriter57() && scheduleValid57(request.resource.data);
+   }
+    function assignedProfessional(id){return id is string && id.size() > 0 && unitAccess(org) && signed() && request.auth.token.email_verified == true && get(/databases/$(database)/documents/establishments/$(org)/professionals/$(id)).data.uid == request.auth.uid && get(/databases/$(database)/documents/establishments/$(org)/professionals/$(id)).data.active == true;}
+   match /notificationPreferences/{id} {
+    allow read: if owner() || assignedProfessional(id);
+    allow create, update: if (owner() || assignedProfessional(id)) && request.resource.data.keys().hasOnly(['phone','test','newRequests','tomorrow','tomorrowTime','today','todayTime','end','endTime','individual','minutes']) && request.resource.data.phone is string && request.resource.data.phone.matches('55[0-9]{10,11}') && request.resource.data.test is bool && request.resource.data.newRequests is bool && request.resource.data.tomorrow is bool && request.resource.data.today is bool && request.resource.data.end is bool && request.resource.data.individual is bool && request.resource.data.tomorrowTime.matches('[0-2][0-9]:[0-5][0-9]') && request.resource.data.todayTime.matches('[0-2][0-9]:[0-5][0-9]') && request.resource.data.endTime.matches('[0-2][0-9]:[0-5][0-9]') && request.resource.data.minutes is int && request.resource.data.minutes >= 5 && request.resource.data.minutes <= 1440;
+   }
+   match /policies/{id} {
+    allow read: if owner();
+    allow create, update: if owner() && id == 'cancellation' && request.resource.data.keys().hasOnly(['text']) && request.resource.data.text is string && request.resource.data.text.size() <= 1000;
+   }
+   match /commissionRates/{professional} {
+    allow read: if owner() || assignedProfessional(professional);
+    allow create, update: if owner() && exists(/databases/$(database)/documents/establishments/$(org)/professionals/$(professional)) && request.resource.data.keys().hasOnly(['basisPoints','updatedAt']) && request.resource.data.basisPoints is int && request.resource.data.basisPoints >= 0 && request.resource.data.basisPoints <= 10000 && request.resource.data.updatedAt == request.time;
+   }
+   match /commissionEntries/{bookingId} {
+    function validEntry() {
+     let path = /databases/$(database)/documents/establishments/$(org)/bookingRequests/$(bookingId);
+     let b = get(path).data;
+     let d = request.resource.data;
+     let pro = b.professional;
+     let ratePath = /databases/$(database)/documents/establishments/$(org)/commissionRates/$(pro);
+     let rate = exists(ratePath) ? get(ratePath).data.basisPoints : 0;
+     let gross = 'priceCents' in b ? b.priceCents : 0;
+     return (owner() || assignedProfessional(pro)) && b.status == 'confirmed' && getAfter(path).data.status == 'completed' && d.keys().hasOnly(['professional','basisPoints','amount','createdAt']) && d.professional == pro && d.basisPoints == rate && d.amount is int && d.amount >= 0 && d.amount * 10000 <= gross * rate && (d.amount + 1) * 10000 > gross * rate && d.createdAt == request.time;
+    }
+    allow read: if owner() || assignedProfessional(resource.data.professional);
+    allow create: if validEntry();
+   }
+   match /commissionPayments/{bookingId} {
+    function validPayment() {
+     let b = get(/databases/$(database)/documents/establishments/$(org)/bookingRequests/$(bookingId)).data;
+     let d = request.resource.data;
+     let entry = get(/databases/$(database)/documents/establishments/$(org)/commissionEntries/$(bookingId)).data;
+     return b.status == 'completed' && d.keys().hasOnly(['amount','professional','paidAt','actor']) && d.amount == entry.amount && d.amount > 0 && d.professional == b.professional && d.paidAt == request.time && d.actor == request.auth.uid;
+    }
+    allow read: if owner() || assignedProfessional(resource.data.professional);
+    allow create: if owner() && validPayment();
+   }
+   function bookingServiceIds484(b) { return 'serviceIds' in b ? b.serviceIds : [b['service']]; }
+   function svc484(serviceId) { return get(/databases/$(database)/documents/establishments/$(org)/services/$(serviceId)).data; }
+   function sum484(ids, field) { return svc484(ids[0])[field] + (ids.size() > 1 ? svc484(ids[1])[field] : 0) + (ids.size() > 2 ? svc484(ids[2])[field] : 0); }
+   function parts9022(id) { let d = svc484(id); return 'comboParts' in d ? d.comboParts : []; }
+   function distinct9022(a,b) { return !(a in parts9022(b)) && !(b in parts9022(a)) && !parts9022(a).hasAny(parts9022(b)); }
+   function validBundle484(b) {
+     let ids = bookingServiceIds484(b);
+     let professionalId = b.professional;
+     let pro = get(/databases/$(database)/documents/establishments/$(org)/professionals/$(professionalId)).data;
+     return ids is list && ids.size() >= 1 && ids.size() <= 3 && ids.toSet().size() == ids.size() && ids[0] == b['service'] && b.priceCents == sum484(ids, 'priceCents') && b.duration == sum484(ids, 'duration') && pro.active == true && pro.serviceIds.hasAll(ids) && svc484(ids[0]).active == true && (ids.size() < 2 || svc484(ids[1]).active == true) && (ids.size() < 3 || svc484(ids[2]).active == true) && (ids.size() < 2 || distinct9022(ids[0],ids[1])) && (ids.size() < 3 || (distinct9022(ids[0],ids[2]) && distinct9022(ids[1],ids[2])));
+   }
+   match /quickLimits/{uid} {
+    allow get: if signed() && request.auth.uid == uid;
+    function validLimit9039() {
+     let d = request.resource.data;
+     return signed() && request.auth.uid == uid && unitAccess(org) && d.keys().hasOnly(['at','booking']) && d.at == request.time && d.booking is string && d.booking.size() > 0 && d.booking.size() <= 150 && !d.booking.matches('.*[/].*') && !exists(/databases/$(database)/documents/establishments/$(org)/bookingRequests/$(d.booking)) && existsAfter(/databases/$(database)/documents/establishments/$(org)/bookingRequests/$(d.booking)) && getAfter(/databases/$(database)/documents/establishments/$(org)/bookingRequests/$(d.booking)).data.uid == uid && getAfter(/databases/$(database)/documents/establishments/$(org)/bookingRequests/$(d.booking)).data.createdAt == request.time;
+    }
+    // Fase C: client-created quotas can no longer bypass the server-side rate limit.
+    allow create, update, delete: if false;
+   }
+   match /bookingRequests/{id} {
+    function validBookingPrice(serviceId, price) {
+     let serviceDoc = get(/databases/$(database)/documents/establishments/$(org)/services/$(serviceId));
+     return price == serviceDoc.data.priceCents && serviceDoc.data.active == true;
+    }
+    function validCancellation() {
+     let d = request.resource.data;
+     return d.diff(resource.data).affectedKeys().hasOnly(['status','cancelReason','cancelledBy','cancelledAt']) && d.status == 'cancelled' && d.cancelReason is string && d.cancelReason.size() <= 500 && d.cancelReason.matches('.*[^\\s].*') && d.cancelledBy == request.auth.uid && d.cancelledAt == request.time;
+    }
+    // Booking transitions are callable-only. Admin SDK writes are checked by the backend service.
+    allow update: if false;
+    allow read: if owner() || (unitAccess(org) && signed() && (resource.data.uid == request.auth.uid || assignedProfessional(resource.data.professional)));
+    // 90.25: horário oficial de Brasília (UTC-03), validado no banco.
+    function minutes9025(t) { return int(t.split(':')[0])*60 + int(t.split(':')[1]); }
+    function date9025(d) { return timestamp.date(int(d.date.split('-')[0]), int(d.date.split('-')[1]), int(d.date.split('-')[2])); }
+    function schedule9025(d) {
+     let date = date9025(d);
+     let start = minutes9025(d.time);
+      let end = start + d.duration;
+     let av = get(/databases/$(database)/documents/establishments/$(org)/availability/$(d.professional)).data;
+     let w = av.week[date.dayOfWeek()-1];
+     let instant = date + duration.value(start+180,'m');
+     return instant > request.time && instant <= request.time + duration.value(366,'d') && w.active == true && !(d.date in av.daysOff) && start >= minutes9025(w.start) && end <= minutes9025(w.end) && end > start && ((w.breakStart == '' && w.breakEnd == '') || (minutes9025(w.breakStart) < minutes9025(w.breakEnd) && (end <= minutes9025(w.breakStart) || start >= minutes9025(w.breakEnd))));
+    }
+    function validBooking(d) {
+     return d.keys().hasOnly(['uid','email','name','phone','professional','service','date','time','status','createdAt','priceCents','serviceIds','duration'])
+      && d['service'] is string
+      && d.professional is string
+      && d.date is string && d.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+      && d.time is string && d.time.matches('([01][0-9]|2[0-3]):[0-5][0-9]')
+      && d.priceCents is int
+      && d.duration is int && d.duration >= 5 && d.duration <= 2160
+      && validBundle484(d)
+      && schedule9025(d)
+      && d.uid == request.auth.uid
+      && (((request.auth.token.firebase.sign_in_provider in ['anonymous','phone']) && d.email == '') || (!(request.auth.token.firebase.sign_in_provider in ['anonymous','phone']) && d.email == request.auth.token.email))
+      && d.status == 'pending'
+      && d.createdAt == request.time
+      && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+      && d.phone is string && d.phone.size() >= 10 && d.phone.size() <= 20
+      && exists(/databases/$(database)/documents/publicCatalogs/$(org));
+    }
+    function hasReservation(d) {
+     let lockId = d.professional + '_' + d.date;
+     let lock = getAfter(/databases/$(database)/documents/establishments/$(org)/bookingLocks/$(lockId)).data;
+     return lock.slots.size() > 0 && lock.slots[lock.get('orderedVersion',0) == 1 ? lock.insertIndex : lock.slots.size()-1].id == id;
+    }
+    // Fase C: creation/cancellation are callable-only; read and KDS status transitions stay on this collection.
+    allow create: if false;
+   }
+   match /feedback/{id} { allow delete: if false;
+    function rating61(v){return v is int && v >= 1 && v <= 5;}
+    function bookingData(){return get(/databases/$(database)/documents/establishments/$(org)/bookingRequests/$(id)).data;}
+    allow get: if owner() || (unitAccess(org) && signed() && (bookingData().uid == request.auth.uid || assignedProfessional(bookingData().professional)));
+    allow list: if owner();
+    allow create: if unitAccess(org) && signed() && bookingData().uid == request.auth.uid && bookingData().status == 'completed' && request.resource.data.keys().hasOnly(['uid','score','comment','createdAt','punctuality','quality','bookingExperience','nps']) && request.resource.data.keys().hasAll(['uid','score','comment','createdAt','punctuality','quality','bookingExperience','nps']) && rating61(request.resource.data.punctuality) && rating61(request.resource.data.quality) && rating61(request.resource.data.bookingExperience) && request.resource.data.nps is int && request.resource.data.nps >= 0 && request.resource.data.nps <= 10 && request.resource.data.uid == request.auth.uid && request.resource.data.score is int && request.resource.data.score >= 1 && request.resource.data.score <= 5 && request.resource.data.comment is string && request.resource.data.comment.size() <= 500 && request.resource.data.createdAt == request.time;
+   }
+   match /members/{uid} {
+    allow read: if signed() && request.auth.uid == uid;
+    allow create: if signed() && request.auth.uid == uid && getAfter(/databases/$(database)/documents/establishments/$(org)).data.ownerUid == uid && request.resource.data.keys().hasOnly(['uid','role']) && request.resource.data.uid == uid && request.resource.data.role == 'owner';
+   }
+  }
+ }
+}
