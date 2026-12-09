@@ -18,7 +18,7 @@ service cloud.firestore {
     let d = request.resource.data;
     return authenticated() && request.auth.uid == uid && request.auth.token.email_verified == true
       && d.keys().hasAll(['at','release','role','kind']) && d.keys().hasOnly(['at','release','role','kind'])
-      && d.at == request.time && d.release in ['90.43','90.48','90.53','90.54','90.55','90.56','90.57','90.68','90.69','90.70','90.71','90.72','90.73','90.74','90.75','90.76','90.77']
+      && d.at == request.time && d.release in ['90.43','90.48','90.53','90.54','90.55','90.56','90.57','90.68','90.69','90.70','90.71','90.72','90.73','90.74','90.75','90.76','90.77','90.78']
       && d.role in ['superadmin','manager','barber','customer']
       && d.kind in ['error','rejection','offline','csp','operation'];
    }

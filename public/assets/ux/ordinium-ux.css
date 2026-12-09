@@ -217,7 +217,7 @@ body.ux-quick .trail button.gift::after{content:none!important;display:none!impo
 .gift-info9072{display:grid;grid-template-columns:1fr;gap:2px}
 
 /* ===== 90.77 — carga inicial e cabeçalho responsivo ===== */
-.ux-loading9077{display:flex;flex-direction:column;align-items:center;gap:var(--ux-s3);padding:var(--ux-s4) var(--ux-s3);text-align:center;color:var(--ux-muted)}
+.ux-loading9077:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:var(--ux-s3);padding:var(--ux-s4) var(--ux-s3);text-align:center;color:var(--ux-muted)}
 .ux-loading9077 span::before{content:"";display:block;width:28px;height:28px;margin:0 auto var(--ux-s2);border-radius:50%;border:3px solid rgba(233,186,69,.25);border-top-color:var(--ux-gold);animation:uxSpin .8s linear infinite}
 .ux-loading9077 button{min-width:200px}
 @keyframes uxSpin{to{transform:rotate(360deg)}}
