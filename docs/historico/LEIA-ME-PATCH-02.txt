@@ -1,0 +1,6 @@
+PATCH 02 - candidato de seguranca, nao aprovado para deploy.
+Extraia sobre D:\Ordinium-Comercial\ordinium (arquivos na raiz do ZIP).
+Execute Preparar-DEV.bat. Nao execute Atualizar-DEV.bat.
+Rules: reutiliza dados de servicos e partes de combos, elimina consulta redundante ao profissional, valida indice antes de acessar slot. Mantem limites e politica estrita de logs.
+Dependencias: overrides candidatos grpc-js 1.13.6 e websocket-driver 0.8.3, conforme faixas do relatorio npm. O preparador resolve o lockfile via npm antes de npm ci. Compatibilidade e auditoria ainda nao verificadas; rede indisponivel no ambiente de criacao.
+Preflight, seis verificadores e tres testes do checker passaram. Rules nao compiladas nem executadas aqui; Firebase CLI/emulador indisponiveis. Nenhum deploy.

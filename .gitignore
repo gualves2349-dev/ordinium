@@ -1,0 +1,28 @@
+**/node_modules/
+**/.firebase/
+**/dist/
+**/build/
+**/coverage/
+
+# Local recovery artifacts, logs, and emulator/debug output
+/.local-recovery/
+/backups/
+*.log
+
+# Local environment and private credentials (do not ignore public Firebase web config)
+.env
+.env.*
+**/.env
+**/.env.*
+**/segredos/
+**/secrets/
+**/*firebase-admin*.json
+**/*serviceAccount*.json
+**/*service-account*.json
+**/credentials*.json
+*.pem
+*.p12
+*.pfx
+*.key
+
+/.local-runtime/

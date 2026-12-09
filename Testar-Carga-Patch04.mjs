@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const js=readFileSync('public/app.js','utf8');
+const extract=name=>js.split('\n').find(x=>x.startsWith('async function '+name+'(')||x.startsWith('function '+name+'('));
+const calls=[];const selectors=Object.fromEntries(['filterPro','dashboardPro','reportPro','financePro'].map(id=>[id,{value:'',replaceChildren(...items){this.items=items;this.value=items[0].value;}}]));
+const rows={professionals:[{id:'b',name:'Ricardo'},{id:'a',name:'Arnaldo'},{id:'c',name:'Geraldo'},{id:'z',name:'Arquivado',archived:true}],services:[],categories:[]};
+const ctx=vm.createContext({generation:1,current:{id:'u'},db:{},pros:[],services:[],categories:[],collection:(_d,_e,_id,k)=>k,getDocsFromServer:async k=>({docs:rows[k].map(({id,...data})=>({id,data:()=>data}))}),byName58:(a,b)=>a.name.localeCompare(b.name),$:id=>selectors[id],option:(value,name)=>({value,name}),render:()=>calls.push('render'),renderCatalog80:()=>calls.push('catalog'),renderLaunch4422:()=>calls.push('launch'),renderReports:()=>{for(const id of ['dashboardPro','reportPro','financePro'])ctx.proFilter16(id);calls.push('reports');},onboarding491:async()=>calls.push('onboarding'),syncCatalog:async()=>calls.push('sync')});
+vm.runInContext([extract('refresh'),extract('fillFilters'),extract('proFilter16')].join('\n'),ctx);
+await ctx.refresh();
+for(const s of Object.values(selectors))assert.deepEqual(s.items.map(x=>x.value),['','a','c','b']);
+assert.deepEqual(calls,['render','catalog','launch','reports','onboarding','sync']);
+selectors.dashboardPro.value='c';await ctx.refresh();assert.equal(selectors.dashboardPro.value,'c');
+rows.professionals=[];await ctx.refresh();for(const s of Object.values(selectors))assert.equal(s.items.length,1);
+const before=calls.length;await ctx.refresh(0,'u');assert.equal(calls.length,before);
+ctx.onboarding491=async()=>{ctx.generation++;};await ctx.refresh();assert.notEqual(calls.length,before);assert.equal(calls.at(-1),'reports');
+assert.match(js,/guard\(\);await refresh\(g,org\);guard\(\);await loadMilestones64\(\)/);
+console.log('Patch04: filtros sem agendamento, ordenacao, selecao, unidade vazia, sessao obsoleta e fluxo da carga OK (simulacao local).');

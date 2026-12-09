@@ -1,0 +1,5 @@
+Restauracao exclusiva das regras de escala do Patch 02, preservando as demais regras e os 59 testes do Patch 03.
+Backup do firestore.rules atual no D: antes de substituir.
+Extrair na raiz D:\Ordinium-Comercial\ordinium.
+Executar Preparar-DEV.bat. Nao publicar.
+Validacao estatica por comparacao textual; emulador pendente.

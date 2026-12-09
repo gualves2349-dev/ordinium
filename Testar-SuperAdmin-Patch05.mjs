@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+const s=readFileSync(new URL('./public/app.js',import.meta.url),'utf8');
+const date=s.match(/function dateKey\(d\)\{[^\n]+\}/)[0];
+const activation=s.match(/function activationDate05\(now\)\{[^\n]+\}/)[0];
+const context=vm.createContext({Date});vm.runInContext(date+'\n'+activation,context);
+for(const [y,m,d,expected] of [[2026,11,9,'2026-12-16'],[2026,11,28,'2027-01-04'],[2028,1,24,'2028-03-02']])assert.equal(context.activationDate05(new Date(y,m,d,12)),expected);
+assert.ok(s.includes("previousStatus05==='inactive'&&status.value==='active'"));
+assert.ok(s.includes("until.value=activationDate05(new Date())"));
+assert.ok(s.includes("previousStatus05='active';suggestion05.textContent='Renovação sugerida: 30 dias"));
+console.log('Patch05: datas, transicao inativa/ativa e renovacao preservada (testes locais).');

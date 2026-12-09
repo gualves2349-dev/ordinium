@@ -1,0 +1,1 @@
+05E: reset de unidades DEV inativas com carga ficticia; sem digitacao de ID; uma confirmacao apos backup. Regras exigem teste no emulador antes de publicar. Nao publicar em HOM/PROD.

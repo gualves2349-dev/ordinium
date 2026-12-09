@@ -1,0 +1,9 @@
+ORDINIUM PATCH 03 — candidato local, sem deploy
+Extrair em D:\Ordinium-Comercial\ordinium sobre Patch 02A.
+Antes, copiar os quatro arquivos substituidos para backup em D:.
+Executar Preparar-DEV.bat uma vez. Esperado: 59 testes, zero falhas.
+Enviar resultado e, se houver bloqueio, diagnostico-cenarios.json e npm-audit.json em .local-runtime\logs.
+Checker estrito mantido. Diagnostico TAP apenas informativo.
+Nao executar Atualizar-DEV.bat. Sem alteracoes de frontend ou dados.
+Validacao local: preflight, seis verificadores, tres testes do checker e sintaxe JS.
+Rules, PowerShell e testes de emulador ainda nao executados neste ambiente.

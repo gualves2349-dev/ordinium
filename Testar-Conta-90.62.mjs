@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';import fs from 'node:fs';
+const q=fs.readFileSync('public/rapido/quick.js','utf8'),h=fs.readFileSync('public/rapido/index.html','utf8'),a=fs.readFileSync('public/app.js','utf8'),i=fs.readFileSync('public/index.html','utf8');
+assert(!/linkWithPhoneNumber|signInWithPhoneNumber|RecaptchaVerifier/.test(q+i));
+assert(!/Receber código por SMS/.test(h+i));
+assert(q.includes('linkWithCredential(u,EmailAuthProvider.credential'));
+assert(q.includes('result.user.uid!==uid'));
+assert(q.includes('if(!u.emailVerified)throw Error'));
+assert(q.includes('sendPasswordResetEmail(auth,'));
+assert(q.includes('if(rows.empty)throw Error'));
+assert(a.includes("u.providerData.some(p=>p.providerId==='password')"));
+assert(q.includes('if(!auth.currentUser)await signInAnonymously(auth)'));
+console.log('Conta 90.62: 9 verificações estáticas OK');
