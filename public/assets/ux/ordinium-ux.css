@@ -247,3 +247,45 @@ body.ux-quick .trail button.gift::after{content:none!important;display:none!impo
  section section,section .card,.card .card,section article{padding:14px!important}
  h2{font-size:20px}
 }
+
+/* ===== 90.80 — botão de tema e modo claro ===== */
+.ux-theme9080{width:40px!important;height:40px;min-height:40px!important;padding:0!important;margin:0 0 0 6px!important;border-radius:50%!important;display:inline-grid;place-items:center;font-size:18px;background:rgba(255,255,255,.05)!important;background-image:none!important;color:var(--ux-gold2)!important;border:1px solid var(--ux-line2)!important;box-shadow:none!important;flex:none}
+.ux-theme9080::after{display:none!important}
+.ux-theme9080.float9080{position:fixed;right:12px;bottom:12px;z-index:50}
+body.ux-quick main header{position:relative}
+body.ux-quick main header .ux-theme9080{margin-left:auto!important}
+@media (max-width:640px){
+ header{grid-template-columns:1fr auto auto auto auto;grid-template-areas:"brand conn theme bell acct" "unit unit unit unit unit" "menu menu menu menu menu"}
+ header .ux-theme9080{grid-area:theme;margin:0!important}
+}
+html[data-theme=light]{
+ --ux-bg:#f6f4ef;--ux-bg2:#efece5;--ux-surface:#ffffff;--ux-surface2:#fbfaf7;--ux-line:rgba(20,18,12,.10);--ux-line2:rgba(176,128,24,.40);
+ --ux-text:#1d1b16;--ux-muted:#6b6658;--ux-gold:#c9971f;--ux-gold2:#9a6d0c;--ux-gold3:#b5841a;
+ --ux-shadow:0 8px 24px rgba(40,30,10,.08),0 1px 0 rgba(255,255,255,.8) inset;
+ --ux-glass:linear-gradient(180deg,#fff,#fbfaf6);
+ color-scheme:light}
+html[data-theme=light] body{background:radial-gradient(900px 500px at 85% -120px,rgba(201,151,31,.10),transparent 60%),var(--ux-bg) fixed!important;color:var(--ux-text)!important}
+html[data-theme=light] header{background:rgba(255,255,255,.85)!important;border-color:var(--ux-line)!important;color:var(--ux-text)!important;backdrop-filter:blur(8px)}
+html[data-theme=light] :is(section,.card,details.card,dialog,article,.booking-card,.review-note,.notice-card,.survey61,.comboOffer,.verify-card9023,aside,fieldset,.ux-renew9072,.ux-artmini9073){background:var(--ux-glass)!important;color:var(--ux-text)!important;border-color:var(--ux-line)!important}
+html[data-theme=light] section section,html[data-theme=light] section .card{background:#fbfaf7!important}
+html[data-theme=light] :is(h1,h2,h3,h4,strong,label,legend,summary,p,span,td,li){color:inherit}
+html[data-theme=light] :is(small,.muted,th){color:var(--ux-muted)!important}
+html[data-theme=light] :is(.gold,summary,a){color:var(--ux-gold2)!important}
+html[data-theme=light] .green{color:#1f8a4c!important}
+html[data-theme=light] :is(input:not([type=checkbox]):not([type=radio]),select,textarea){background:#fff!important;color:var(--ux-text)!important;border-color:rgba(20,18,12,.18)!important}
+html[data-theme=light] :is(button.secondary,button[class="secondary"],.choice,.cal button,.trail>*,.rating61 button,#back,.actions #back){background:#fff!important;background-image:none!important;color:var(--ux-text)!important;border-color:rgba(20,18,12,.16)!important}
+html[data-theme=light] .choice[aria-pressed=true],html[data-theme=light] .cal button[aria-pressed=true]{background:#fff4d6!important;border-color:var(--ux-gold)!important;color:#5c4106!important}
+html[data-theme=light] .trail .done,html[data-theme=light] body.ux-quick .trail .done{background:linear-gradient(180deg,#f3d27a,#d4a62c)!important;color:#2a1d02!important}
+html[data-theme=light] body.ux-quick .trail button.gift{background:#fff7e0!important;color:#8a5f05!important}
+html[data-theme=light] body.ux-quick .actions{background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,.98) 35%)!important}
+html[data-theme=light] :is(.ux-tiles9072>div,.ux-chips9072 span,.ux-logo9072 img,.ux-meter9072){background:#f4f1ea!important;border-color:var(--ux-line)!important}
+html[data-theme=light] .ux-tiles9072 strong{color:var(--ux-text)!important}
+html[data-theme=light] .ux-chips9072 span.ok{background:#e7f6ec!important;color:#1f6b3f!important;border-color:#b6e2c6!important}
+html[data-theme=light] .gift-info9072,html[data-theme=light] .ux-pubstate9074.dirty{background:#fff6dc!important;color:#6b4a05!important}
+html[data-theme=light] .ux-pubstate9074{background:#e9f7ee!important;color:#1f6b3f!important}
+html[data-theme=light] #homStatus9053{background:linear-gradient(90deg,#f6e7bf,#f1dca3,#f6e7bf)!important;color:#5c4106!important}
+html[data-theme=light] [style*="background:#2"],html[data-theme=light] [style*="background:#1"],html[data-theme=light] [style*="background: #1"],html[data-theme=light] [style*="background:#0"]{background:#fff!important;color:var(--ux-text)!important}
+html[data-theme=light] #headerMenus nav button,html[data-theme=light] #nav button{color:var(--ux-text)!important}
+html[data-theme=light] .ux-theme9080{background:#fff!important}
+html[data-theme=light] #toast{background:#1d1b16!important;color:#fff!important}
+html[data-theme=light] img.unit-logo46,html[data-theme=light] header img#logo{border-color:var(--ux-line)!important}
