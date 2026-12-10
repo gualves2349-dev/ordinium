@@ -10,15 +10,18 @@ service cloud.firestore {
   }
   function unitAccess(org) {
    let path = /databases/$(database)/documents/platformSubscriptions/$(org);
-   return exists(path) ? (get(path).data.status in ['active','trial'] && 'expiresAt' in get(path).data && request.time < get(path).data.expiresAt) : (!get(/databases/$(database)/documents/establishments/$(org)).data.get('approvalRequired68',false) && request.time < get(/databases/$(database)/documents/establishments/$(org)).data.createdAt + duration.value(trialDays56(),'d'));
+   return exists(path) ? subOk9080(get(path).data) : estOk9080(get(/databases/$(database)/documents/establishments/$(org)).data);
   }
+  // 90.80: cada documento lido uma vez por avaliação (economiza expressões no limite de 1.000).
+  function subOk9080(s) { return s.status in ['active','trial'] && 'expiresAt' in s && request.time < s.expiresAt; }
+  function estOk9080(e) { return !e.get('approvalRequired68',false) && request.time < e.createdAt + duration.value(trialDays56(),'d'); }
   // DEV: one latest diagnostic per verified account; no free text or business data.
   match /devHealth/{uid} {
    function validHealth() {
     let d = request.resource.data;
     return authenticated() && request.auth.uid == uid && request.auth.token.email_verified == true
       && d.keys().hasAll(['at','release','role','kind']) && d.keys().hasOnly(['at','release','role','kind'])
-      && d.at == request.time && d.release in ['90.43','90.48','90.53','90.54','90.55','90.56','90.57','90.68','90.69','90.70','90.71','90.72','90.73','90.74','90.75','90.76','90.77','90.78','90.79']
+      && d.at == request.time && d.release in ['90.43','90.48','90.53','90.54','90.55','90.56','90.57','90.68','90.69','90.70','90.71','90.72','90.73','90.74','90.75','90.76','90.77','90.78','90.79','90.80']
       && d.role in ['superadmin','manager','barber','customer']
       && d.kind in ['error','rejection','offline','csp','operation'];
    }
